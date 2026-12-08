@@ -1,0 +1,5 @@
+# Configuración local de desarrollo
+.claude/
+.DS_Store
+Thumbs.db
+desktop.ini

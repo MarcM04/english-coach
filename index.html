@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>English Coach</title>
+  <meta name="description" content="Tu profesor de inglés conversacional: 10 minutos al día hablando con voz.">
+  <meta name="theme-color" content="#0e1116">
+  <meta name="color-scheme" content="dark light">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Coach">
+  <script>
+    /* Aplica el tema antes de pintar para evitar parpadeos. */
+    try {
+      var t = (JSON.parse(localStorage.getItem('ec.settings.v1')) || {}).theme || 'dark';
+      if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
+    } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <div id="offline-banner" role="alert" hidden>Sin conexión: la conversación necesita internet.</div>
+
+  <main id="app">
+    <!-- ============ INICIO ============ -->
+    <section id="screen-home" class="screen" hidden>
+      <header class="topbar">
+        <div class="brand"><img src="icons/icon.svg" alt="" width="32" height="32"><span>English Coach</span></div>
+        <a href="#/settings" class="icon-btn" aria-label="Ajustes"><span data-icon="gear"></span></a>
+      </header>
+      <div class="scroll home-body">
+        <p class="eyebrow" id="home-date"></p>
+        <h1 class="home-title">Hoy toca hablar <span id="home-minutes">10</span>&nbsp;minutos</h1>
+        <div id="home-notices" class="notices"></div>
+        <article class="card topic-card">
+          <div class="topic-meta">
+            <span class="chip" id="topic-kind">Conversación</span>
+            <a class="chip chip-muted" id="level-chip" href="#/settings">Nivel B1</a>
+          </div>
+          <h2 id="topic-title"></h2>
+          <p id="topic-desc" class="muted"></p>
+          <div class="row">
+            <button class="btn btn-ghost" id="topic-shuffle" type="button"><span data-icon="shuffle"></span>Otro tema</button>
+            <button class="btn btn-ghost" id="topic-pick" type="button"><span data-icon="list"></span>Elegir</button>
+          </div>
+        </article>
+        <p class="muted small home-tip">Habla sin miedo: Alex te responde con voz y te muestra cómo mejorar cada frase.</p>
+      </div>
+      <footer class="dock dock-plain">
+        <button class="btn btn-primary btn-xl" id="start-btn" type="button">Empezar sesión de hoy</button>
+      </footer>
+    </section>
+
+    <!-- ============ SESIÓN ============ -->
+    <section id="screen-session" class="screen" hidden>
+      <header class="topbar session-bar">
+        <button class="btn btn-ghost btn-sm" id="end-btn" type="button">Terminar</button>
+        <div class="session-topic" id="session-topic"></div>
+        <button class="timer" id="timer" type="button" aria-label="Tiempo restante. Toca para pausar">10:00</button>
+      </header>
+      <div class="progress" aria-hidden="true"><i id="progress-bar"></i></div>
+      <div id="timeup-banner" class="banner-timeup" role="status" hidden>
+        <span>⏱ ¡Tiempo cumplido! Termina tu idea cuando quieras.</span>
+        <button class="btn btn-secondary btn-xs" id="timeup-end" type="button">Terminar y ver resumen</button>
+      </div>
+      <div class="scroll chat" id="chat" aria-live="polite"></div>
+      <footer class="dock composer">
+        <div class="status" id="status" aria-live="polite"></div>
+        <p class="hint" id="session-hint" hidden></p>
+        <textarea id="draft" rows="1" lang="en" enterkeyhint="send" autocomplete="off" autocapitalize="sentences"
+          aria-label="Tu respuesta (transcripción editable)" placeholder="Pulsa el micro y habla… o escribe aquí"></textarea>
+        <div class="composer-row">
+          <button class="icon-btn" id="clear-btn" type="button" aria-label="Borrar el texto"><span data-icon="close"></span></button>
+          <button class="mic" id="mic-btn" type="button" aria-label="Hablar" aria-pressed="false"></button>
+          <button class="icon-btn send" id="send-btn" type="button" aria-label="Enviar"><span data-icon="send"></span></button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- ============ AJUSTES ============ -->
+    <section id="screen-settings" class="screen" hidden>
+      <header class="topbar">
+        <button class="icon-btn" id="settings-back" type="button" aria-label="Volver"><span data-icon="back"></span></button>
+        <h1 class="topbar-title">Ajustes</h1>
+      </header>
+      <div class="scroll settings-body">
+        <button id="back-to-session" class="btn btn-primary btn-block" type="button" hidden>Volver a la sesión</button>
+
+        <section class="card">
+          <h2>Clave de Google Gemini</h2>
+          <details id="key-help" class="key-help">
+            <summary>¿Cómo consigo una gratis?</summary>
+            <ol>
+              <li>Entra en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> con tu cuenta de Google.</li>
+              <li>Pulsa <b>Create API key</b> y cópiala.</li>
+              <li>Pégala aquí debajo y pulsa <b>Guardar y comprobar</b>.</li>
+            </ol>
+            <p class="muted small">La clave se guarda solo en este navegador. En la capa gratuita Google puede usar lo que envías para mejorar sus productos: no compartas datos sensibles.</p>
+          </details>
+          <div class="input-row">
+            <input id="set-apikey" type="password" autocomplete="off" spellcheck="false" autocapitalize="off"
+              placeholder="Pega aquí tu clave (AIza…)" aria-label="Clave de API de Gemini">
+            <button class="icon-btn" id="toggle-key" type="button" aria-label="Mostrar u ocultar la clave"><span data-icon="eye"></span></button>
+          </div>
+          <button class="btn btn-secondary btn-block" id="test-key" type="button">Guardar y comprobar</button>
+          <p id="key-status" class="small key-status" role="status"></p>
+
+          <label class="field" for="set-model"><span>Modelo</span></label>
+          <input id="set-model" type="text" list="model-list" autocomplete="off" spellcheck="false" autocapitalize="off">
+          <datalist id="model-list"></datalist>
+          <p class="muted small" id="model-hint"></p>
+          <p class="muted small">Peticiones enviadas hoy: <b id="requests-today">0</b>. La capa gratuita limita las peticiones por minuto y por día (cada mensaje tuyo es una petición).</p>
+        </section>
+
+        <section class="card">
+          <h2>Tu nivel</h2>
+          <div class="seg" role="radiogroup" aria-label="Nivel">
+            <label><input type="radio" name="level" value="A2"><span>A2</span></label>
+            <label><input type="radio" name="level" value="B1"><span>B1</span></label>
+            <label><input type="radio" name="level" value="B2"><span>B2</span></label>
+            <label><input type="radio" name="level" value="C1"><span>C1</span></label>
+          </div>
+          <p class="muted small" id="level-desc"></p>
+          <p class="muted small">Si te va bien durante la sesión, Alex sube un poco el nivel; si te cuesta, lo simplifica.</p>
+        </section>
+
+        <section class="card">
+          <h2>Sesión</h2>
+          <div class="field-label">Duración</div>
+          <div class="seg" role="radiogroup" aria-label="Duración de la sesión">
+            <label><input type="radio" name="minutes" value="5"><span>5 min</span></label>
+            <label><input type="radio" name="minutes" value="10"><span>10 min</span></label>
+            <label><input type="radio" name="minutes" value="15"><span>15 min</span></label>
+            <label><input type="radio" name="minutes" value="20"><span>20 min</span></label>
+          </div>
+          <label class="switch-row">
+            <span><b>Correcciones durante la conversación</b><small class="muted">Si lo desactivas, solo las verás al terminar.</small></span>
+            <input type="checkbox" id="set-live" class="switch">
+          </label>
+          <div class="field-label">Idioma de las explicaciones</div>
+          <div class="seg" role="radiogroup" aria-label="Idioma de las correcciones">
+            <label><input type="radio" name="clang" value="es"><span>Español</span></label>
+            <label><input type="radio" name="clang" value="en"><span>English</span></label>
+          </div>
+        </section>
+
+        <section class="card" id="voice-card">
+          <h2>Voz del profesor</h2>
+          <label class="field" for="set-voice"><span>Voz</span></label>
+          <select id="set-voice"></select>
+          <label class="field" for="set-rate"><span>Velocidad</span><span class="muted" id="rate-value"></span></label>
+          <input type="range" id="set-rate" min="0.7" max="1.3" step="0.05">
+          <button class="btn btn-secondary btn-block" id="test-voice" type="button"><span data-icon="speaker"></span>Probar voz</button>
+          <p class="muted small">Las voces dependen de tu dispositivo. En Android/iPhone puedes instalar voces mejores en los ajustes del sistema (texto a voz).</p>
+        </section>
+
+        <section class="card">
+          <h2>Apariencia</h2>
+          <div class="seg" role="radiogroup" aria-label="Tema">
+            <label><input type="radio" name="theme" value="dark"><span>Oscuro</span></label>
+            <label><input type="radio" name="theme" value="light"><span>Claro</span></label>
+            <label><input type="radio" name="theme" value="system"><span>Sistema</span></label>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Datos</h2>
+          <p class="muted small">Todo (clave, ajustes e historial) se guarda solo en este navegador. Lo que dices se envía a Google Gemini para generar las respuestas; el reconocimiento de voz de Chrome también usa servidores de Google.</p>
+          <button class="btn btn-danger btn-block" id="clear-data" type="button">Borrar todos los datos</button>
+        </section>
+        <p class="muted small center">English Coach · v1.0</p>
+      </div>
+    </section>
+
+    <!-- ============ FIN DE SESIÓN ============ -->
+    <section id="screen-done" class="screen" hidden>
+      <header class="topbar"><h1 class="topbar-title">Resumen</h1></header>
+      <div class="scroll" id="done-body"></div>
+      <footer class="dock dock-plain">
+        <button class="btn btn-primary btn-xl" id="done-home" type="button">Volver al inicio</button>
+      </footer>
+    </section>
+  </main>
+
+  <dialog id="topic-dialog" aria-labelledby="topic-dialog-title">
+    <div class="dialog-head">
+      <h2 id="topic-dialog-title">Elige un tema</h2>
+      <button class="icon-btn" id="topic-dialog-close" type="button" aria-label="Cerrar"><span data-icon="close"></span></button>
+    </div>
+    <div class="topic-list" id="topic-list"></div>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <noscript><p style="padding:24px">Esta app necesita JavaScript.</p></noscript>
+</body>
+</html>
