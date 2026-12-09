@@ -1,22 +1,22 @@
 /**
- * home.js — Pantalla de inicio: tema del día y botón para empezar.
+ * home.js — Pantalla de inicio: charla libre (por defecto) o una situación concreta.
  */
 
 import { $, h } from '../ui.js';
 import * as store from '../storage.js';
-import { TOPICS, topicOfTheDay, randomTopic } from '../topics.js';
+import { FREE_CHAT, ROLEPLAYS } from '../topics.js';
 import { LEVELS } from '../teacher.js';
 import { support, platform } from '../speech.js';
 
-let topic = topicOfTheDay();
+let mode = FREE_CHAT; // FREE_CHAT o un roleplay
 let hooks = {};
 
 export function initHome(opts) {
   hooks = opts;
-  $('#start-btn').addEventListener('click', () => hooks.onStart(topic));
-  $('#topic-shuffle').addEventListener('click', () => {
-    topic = randomTopic(topic.id);
-    renderTopic();
+  $('#start-btn').addEventListener('click', () => hooks.onStart(mode));
+  $('#mode-free').addEventListener('click', () => {
+    mode = FREE_CHAT;
+    renderMode();
   });
   $('#topic-pick').addEventListener('click', openPicker);
   $('#topic-dialog-close').addEventListener('click', () => $('#topic-dialog').close());
@@ -31,15 +31,20 @@ export function showHome() {
   $('#home-date').textContent = date.charAt(0).toUpperCase() + date.slice(1);
   $('#home-minutes').textContent = settings.sessionMinutes;
   $('#level-chip').textContent = `Nivel ${settings.level} · ${LEVELS[settings.level]?.name || ''}`;
-  $('#start-btn').textContent = store.getApiKey() ? 'Empezar sesión de hoy' : 'Configurar y empezar';
-  renderTopic();
+  renderMode();
   renderNotices();
 }
 
-function renderTopic() {
-  $('#topic-kind').textContent = topic.kind === 'roleplay' ? 'Roleplay' : 'Conversación';
-  $('#topic-title').textContent = topic.title;
-  $('#topic-desc').textContent = topic.desc;
+function renderMode() {
+  const free = mode.kind === 'free';
+  $('#topic-kind').textContent = free ? 'Charla libre' : 'Situación';
+  $('#topic-title').textContent = free ? 'Charla libre con Alex' : mode.title;
+  $('#topic-desc').textContent = mode.desc;
+  $('#mode-free').hidden = free;
+  $('#topic-pick').lastChild.textContent = free ? 'Practicar una situación' : 'Otra situación';
+  $('#start-btn').textContent = !store.getApiKey()
+    ? 'Configurar y empezar'
+    : free ? 'Empezar a hablar' : 'Empezar la situación';
 }
 
 function notice(kind, title, text, action) {
@@ -73,20 +78,15 @@ function renderNotices() {
 
 function openPicker() {
   const item = (t) => h('button', {
-    class: `topic-item${t.id === topic.id ? ' current' : ''}`,
+    class: `topic-item${t.id === mode.id ? ' current' : ''}`,
     type: 'button',
     onclick: () => {
-      topic = t;
-      renderTopic();
+      mode = t;
+      renderMode();
       $('#topic-dialog').close();
     },
   }, h('b', {}, t.title), h('span', {}, t.desc));
 
-  $('#topic-list').replaceChildren(
-    h('h3', {}, 'Roleplays'),
-    ...TOPICS.filter((t) => t.kind === 'roleplay').map(item),
-    h('h3', {}, 'Conversación'),
-    ...TOPICS.filter((t) => t.kind === 'topic').map(item),
-  );
+  $('#topic-list').replaceChildren(...ROLEPLAYS.map(item));
   $('#topic-dialog').showModal();
 }

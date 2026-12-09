@@ -41,17 +41,21 @@
         <div id="home-notices" class="notices"></div>
         <article class="card topic-card">
           <div class="topic-meta">
-            <span class="chip" id="topic-kind">Conversación</span>
+            <span class="chip" id="topic-kind">Charla libre</span>
             <a class="chip chip-muted" id="level-chip" href="#/settings">Nivel B1</a>
           </div>
           <h2 id="topic-title"></h2>
           <p id="topic-desc" class="muted"></p>
           <div class="row">
-            <button class="btn btn-ghost" id="topic-shuffle" type="button"><span data-icon="shuffle"></span>Otro tema</button>
-            <button class="btn btn-ghost" id="topic-pick" type="button"><span data-icon="list"></span>Elegir</button>
+            <button class="btn btn-ghost" id="mode-free" type="button" hidden><span data-icon="chat"></span>Charla libre</button>
+            <button class="btn btn-ghost" id="topic-pick" type="button"><span data-icon="list"></span><span>Practicar una situación</span></button>
           </div>
         </article>
-        <p class="muted small home-tip">Habla sin miedo: Alex te responde con voz y te muestra cómo mejorar cada frase.</p>
+        <ul class="home-tips muted small">
+          <li>Habla de lo que quieras: si te apetece otro tema, díselo (<i lang="en">"Let's talk about…"</i>) o toca <b>Tema</b>.</li>
+          <li>¿No sabes qué decir? Toca <b>💡 Ideas</b> bajo el mensaje de Alex.</li>
+          <li>Verás cómo mejorar cada frase sin cortar la conversación.</li>
+        </ul>
       </div>
       <footer class="dock dock-plain">
         <button class="btn btn-primary btn-xl" id="start-btn" type="button">Empezar sesión de hoy</button>
@@ -74,10 +78,13 @@
       <footer class="dock composer">
         <div class="status" id="status" aria-live="polite"></div>
         <p class="hint" id="session-hint" hidden></p>
-        <textarea id="draft" rows="1" lang="en" enterkeyhint="send" autocomplete="off" autocapitalize="sentences"
-          aria-label="Tu respuesta (transcripción editable)" placeholder="Pulsa el micro y habla… o escribe aquí"></textarea>
+        <div class="draft-wrap">
+          <textarea id="draft" rows="1" lang="en" enterkeyhint="send" autocomplete="off" autocapitalize="sentences"
+            aria-label="Tu respuesta (transcripción editable)" placeholder="Pulsa el micro y habla… o escribe aquí"></textarea>
+          <button class="draft-clear" id="clear-btn" type="button" aria-label="Borrar el texto" hidden><span data-icon="close"></span></button>
+        </div>
         <div class="composer-row">
-          <button class="icon-btn" id="clear-btn" type="button" aria-label="Borrar el texto"><span data-icon="close"></span></button>
+          <button class="side-btn" id="topic-btn" type="button" aria-label="Cambiar de tema"><span data-icon="shuffle"></span><span>Tema</span></button>
           <button class="mic" id="mic-btn" type="button" aria-label="Hablar" aria-pressed="false"></button>
           <button class="icon-btn send" id="send-btn" type="button" aria-label="Enviar"><span data-icon="send"></span></button>
         </div>
@@ -191,10 +198,23 @@
 
   <dialog id="topic-dialog" aria-labelledby="topic-dialog-title">
     <div class="dialog-head">
-      <h2 id="topic-dialog-title">Elige un tema</h2>
+      <h2 id="topic-dialog-title">Practicar una situación</h2>
       <button class="icon-btn" id="topic-dialog-close" type="button" aria-label="Cerrar"><span data-icon="close"></span></button>
     </div>
     <div class="topic-list" id="topic-list"></div>
+  </dialog>
+
+  <dialog id="change-dialog" aria-labelledby="change-dialog-title">
+    <div class="dialog-head">
+      <h2 id="change-dialog-title">Cambiar de tema</h2>
+      <button class="icon-btn" id="change-close" type="button" aria-label="Cerrar"><span data-icon="close"></span></button>
+    </div>
+    <div class="change-body">
+      <button class="btn btn-primary btn-block" id="change-surprise" type="button">🎲 Sorpréndeme</button>
+      <p class="muted small">O elige de qué quieres hablar:</p>
+      <div class="topic-chips" id="change-list"></div>
+      <p class="muted small">También puedes decirlo hablando: <i lang="en">"Can we talk about…?"</i></p>
+    </div>
   </dialog>
 
   <div id="toast" role="status" aria-live="polite"></div>

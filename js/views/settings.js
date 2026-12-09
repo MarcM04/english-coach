@@ -115,15 +115,14 @@ async function testKey() {
   btn.disabled = true;
   setKeyStatus('Comprobando…');
   try {
-    discoveredModels = await createClient({ apiKey: key }).listModels();
+    const client = createClient({ apiKey: key, model: store.getSettings().model, onRequest: store.countRequest });
+    discoveredModels = await client.listModels();
     fillModelList();
-    const model = store.getSettings().model || PROVIDER.defaultModel;
-    const listed = discoveredModels.includes(model) || /-latest$/.test(model);
-    setKeyStatus(
-      `✓ Clave válida y guardada. ${discoveredModels.length} modelos disponibles.` +
-        (listed ? '' : ` Ojo: «${model}» no aparece en tu lista de modelos.`),
-      listed ? 'ok' : 'warn',
-    );
+    // Listar modelos es gratis incluso sin saldo: una respuesta mínima comprueba que la clave puede conversar.
+    setKeyStatus('Clave correcta. Probando una respuesta del modelo…');
+    await client.complete({ messages: [{ role: 'user', content: 'Reply with just: OK' }], temperature: 0, maxTokens: 16 });
+    $('#requests-today').textContent = store.getRequestsToday();
+    setKeyStatus(`✓ Todo listo: la clave funciona con ${client.model}.`, 'ok');
   } catch (err) {
     setKeyStatus(err.message || 'No se pudo comprobar la clave.', 'err');
   } finally {

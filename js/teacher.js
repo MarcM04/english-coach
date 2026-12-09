@@ -81,8 +81,10 @@ export const TEACHER_SCHEMA = {
         required: ['term', 'meaning'],
       },
     },
+    suggestions: { type: 'array', items: { type: 'string' } },
+    topic: { type: 'string' },
   },
-  required: ['reply', 'correction', 'new_vocab'],
+  required: ['reply', 'correction', 'new_vocab', 'suggestions', 'topic'],
 };
 
 /* ------------------------------------------------------------------ */
@@ -95,20 +97,36 @@ const EXPLAIN_LANG = {
 };
 
 const OPENER =
-  '[Session start: there is no learner message yet.] Open the conversation now: greet the learner briefly and ask your ' +
-  'first question about today\'s topic (or start the role-play in character). Keep it to 1–2 short sentences. ' +
+  '[Control: session start, there is no learner message yet.] Open the conversation now: greet the learner briefly and ask ' +
+  'your first question (in a free chat, about one of today\'s topic ideas: something easy, specific and fun to answer, not the ' +
+  'usual "how are you"; in a role-play, start the scene in character). Keep it to 1–2 short sentences. ' +
   'Set "correction" to severity "none", category "none" and empty strings, and "new_vocab" to [].';
+
+/** Mensaje de control cuando el alumno pulsa "cambiar de tema". */
+export function topicChangeMessage(seed) {
+  const target = seed
+    ? `to this topic: ${seed.en}`
+    : 'to a completely different topic of your choice (not one you have already covered in this session)';
+  return `[Control: the learner tapped "change topic".] Switch now ${target}, with a very short, natural transition, ` +
+    'and ask an engaging question about it. There is no new learner message, so set "correction" to severity "none" with empty fields.';
+}
 
 function topicBlock(topic) {
   if (topic.kind === 'roleplay') {
     return [
       `Role-play: ${topic.brief}`,
       `You play ${topic.teacher}; the learner plays ${topic.learner}. Stay in character in "reply", keep the scene realistic and ` +
-        'add small, plausible twists to keep it interesting. "correction" and "new_vocab" are always out of character. ' +
+        'add small, plausible twists to keep it interesting. "correction", "new_vocab" and "suggestions" are always out of character. ' +
         'If the scene reaches a natural end, move on to a related new situation.',
     ].join('\n');
   }
-  return `Conversation topic: ${topic.en}. ${topic.brief} Explore it from different angles and connect it to the learner's own life and work.`;
+  const ideas = (topic.seeds || []).map((s) => `- ${s.en}`).join('\n');
+  return `Free conversation: a relaxed, flowing chat about varied everyday topics, like two friendly colleagues chatting over coffee.
+- Stay on a topic while it's going well (usually 3–5 exchanges), then move to a different topic with a natural bridge ("Speaking of…", "That reminds me…", "Totally different question:"). Mix everyday life, work, travel, food, culture, technology, opinions, fun hypotheticals and "would you rather" questions.
+- Always follow the learner's lead: if they mention something new or ask to change the subject, go with it immediately.
+- Keep the energy up: be curious, share small opinions or anecdotes, be a little playful, and vary the kind of question (experiences, opinions, comparisons, predictions, hypotheticals).
+Topic ideas for today (use, mix or ignore them):
+${ideas || '- anything interesting from everyday life'}`;
 }
 
 /** Pista dinámica según cómo va el alumno en esta sesión (sube o baja el nivel poco a poco). */
@@ -153,6 +171,8 @@ ${topicBlock(topic)}
 - Plain text only: no emojis, lists, markdown, phonetic symbols or stage directions.
 - If they use Spanish or say they don't know how to say something, give them the English words naturally, then continue.
 - If the transcript is unintelligible, kindly ask them to say it again in other words.
+- Every few turns, make it interactive: invite them to use one of the new expressions, ask for their opinion on a quick dilemma, or ask them to tell a short story.
+- Messages that start with "[Control:" are instructions from the app, not things the learner said: follow them, never mention them, and set "correction" to severity "none".
 
 # 2) "correction": feedback on the learner's LAST message only
 Choose "severity":
@@ -171,20 +191,36 @@ Fields:
 # 3) "new_vocab": 0 to 2 items
 Useful words or expressions slightly above their level, connected to this exchange, that they could use in their next answer (ideally ones you used in your reply). "term" in English; "meaning" is a short translation or explanation in ${lang}.${avoid}
 
+# 4) "suggestions": exactly 2 items
+Two different ways the learner could START answering the question you just asked, in English, at their level, max 12 words each, ending with "…" so they finish the idea themselves (e.g. "Honestly, I'm more of a beach person because…"). Shown only if they ask for help.
+
+# 5) "topic"
+A 1–3 word label in Spanish for what you are talking about right now (e.g. "Viajes", "Tu trabajo", "Series"). Keep the same label while the topic doesn't change.
+
 # Output
 Return ONLY one JSON object, with no markdown and no text before or after it:
-{"reply": string, "correction": {"severity": "none"|"minor"|"major", "category": "grammar"|"vocabulary"|"naturalness"|"none", "original": string, "improved": string, "explanation": string, "pattern": string}, "new_vocab": [{"term": string, "meaning": string}]}`;
+{"reply": string, "correction": {"severity": "none"|"minor"|"major", "category": "grammar"|"vocabulary"|"naturalness"|"none", "original": string, "improved": string, "explanation": string, "pattern": string}, "new_vocab": [{"term": string, "meaning": string}], "suggestions": [string, string], "topic": string}`;
 }
 
 /**
  * Historial → mensajes para el modelo.
- * history: [{ role: 'teacher', reply, correction, new_vocab } | { role: 'learner', text }]
+ * history: [{ role: 'teacher', reply, correction, new_vocab, suggestions, topic }
+ *          | { role: 'learner', text } | { role: 'control', text }]   (control = instrucción de la app)
  */
 export function buildMessages(history) {
   const out = [{ role: 'user', content: OPENER }];
   for (const entry of history) {
     const msg = entry.role === 'teacher'
-      ? { role: 'assistant', content: JSON.stringify({ reply: entry.reply, correction: entry.correction, new_vocab: entry.new_vocab }) }
+      ? {
+        role: 'assistant',
+        content: JSON.stringify({
+          reply: entry.reply,
+          correction: entry.correction,
+          new_vocab: entry.new_vocab,
+          suggestions: entry.suggestions || [],
+          topic: entry.topic || '',
+        }),
+      }
       : { role: 'user', content: entry.text };
     const prev = out[out.length - 1];
     // Si un envío falló y el alumno volvió a hablar, se fusionan los turnos seguidos del mismo rol.
@@ -288,7 +324,14 @@ export function parseTeacherReply(text, learnerText = '') {
     reply: clip(reply, 600),
     correction: normalizeCorrection(obj.correction, learnerText),
     new_vocab: normalizeVocab(obj.new_vocab ?? obj.vocab),
+    suggestions: normalizeSuggestions(obj.suggestions),
+    topic: clip(cleanSpoken(obj.topic), 32),
   };
+}
+
+function normalizeSuggestions(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((s) => clip(cleanSpoken(typeof s === 'string' ? s : s?.text), 140)).filter(Boolean).slice(0, 3);
 }
 
 /** Último recurso: rescatar al menos lo que dice el profesor para no cortar la conversación. */
@@ -302,7 +345,7 @@ function salvageReply(text) {
     reply = raw; // texto plano en vez de JSON
   }
   reply = cleanSpoken(reply);
-  return reply ? { reply: clip(reply, 600), correction: { ...UNKNOWN }, new_vocab: [] } : null;
+  return reply ? { reply: clip(reply, 600), correction: { ...UNKNOWN }, new_vocab: [], suggestions: [], topic: '' } : null;
 }
 
 /* ------------------------------------------------------------------ */

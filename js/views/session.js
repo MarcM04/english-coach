@@ -5,8 +5,9 @@
 import { $, h, icon, ICONS, toast, vibrate, formatClock } from '../ui.js';
 import * as store from '../storage.js';
 import { createClient } from '../llm.js';
-import { askTeacher, speechRate } from '../teacher.js';
+import { askTeacher, speechRate, topicChangeMessage } from '../teacher.js';
 import { Recognizer, speaker, support, platform, micPermissionState } from '../speech.js';
+import { newFreeChat, randomFreeTopics } from '../topics.js';
 import { correctionCard } from './correction.js';
 
 const els = {};
@@ -54,11 +55,20 @@ export function initSession(opts) {
     progress: $('#progress-bar'),
     topic: $('#session-topic'),
     timeup: $('#timeup-banner'),
+    topicBtn: $('#topic-btn'),
+    changeDialog: $('#change-dialog'),
+    changeList: $('#change-list'),
   });
 
   els.mic.addEventListener('click', onMic);
   els.send.addEventListener('click', onSend);
   els.clear.addEventListener('click', onClear);
+  els.topicBtn.addEventListener('click', openTopicChooser);
+  $('#change-surprise').addEventListener('click', () => changeTopic(null));
+  $('#change-close').addEventListener('click', () => els.changeDialog.close());
+  els.changeDialog.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) e.currentTarget.close(); // toque fuera del panel
+  });
   els.timer.addEventListener('click', togglePause);
   els.draft.addEventListener('input', () => {
     autoresize();
@@ -80,11 +90,14 @@ export const isSessionActive = () => Boolean(S);
 export const sessionLearnerTurns = () => (S ? S.history.filter((e) => e.role === 'learner').length : 0);
 export const isTimeUp = () => Boolean(S?.timeUp);
 
-export function startSession(topic) {
+export function startSession(chosen) {
   const settings = store.getSettings();
+  const topic = chosen.kind === 'free' ? newFreeChat() : chosen;
   S = {
     id: `s${Date.now().toString(36)}`,
     topic,
+    currentTopic: '',  // etiqueta del tema del que se habla ahora (la da el modelo)
+    topicsSeen: [],
     settings,
     client: makeClient(settings),
     startedAt: new Date().toISOString(),
@@ -100,10 +113,10 @@ export function startSession(topic) {
   };
 
   speaker.unlock(); // dentro del toque del usuario (necesario en iOS)
-  els.topic.textContent = topic.title;
+  renderHeaderTopic();
   els.chat.replaceChildren(
     h('div', { class: 'chat-note' },
-      `${topic.kind === 'roleplay' ? 'Roleplay' : 'Conversación'}: ${topic.title} · Nivel ${settings.level} · ${settings.sessionMinutes} min`),
+      `${topic.kind === 'roleplay' ? `Roleplay: ${topic.title}` : 'Charla libre'} · Nivel ${settings.level} · ${settings.sessionMinutes} min`),
   );
   els.draft.value = '';
   els.timeup.hidden = true;
@@ -126,6 +139,7 @@ export function endSession() {
   recognizer.abort();
   speakSeq++;
   speaker.cancel();
+  if (els.changeDialog.open) els.changeDialog.close();
   clearInterval(tickTimer);
   stopRetry();
   releaseWakeLock();
@@ -203,6 +217,7 @@ async function requestTeacher() {
       learner.correction = result.correction;
       renderCorrection(learner);
     }
+    noteTopic(result.topic);
     renderTeacher(entry);
     updateComposer();
     speakEntry(entry); // la voz solo lee "reply": la corrección no la alarga
@@ -215,6 +230,66 @@ async function requestTeacher() {
     updateComposer();
     showError(err);
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Cambio de tema                                                      */
+/* ------------------------------------------------------------------ */
+
+function openTopicChooser() {
+  if (!S || S.busy) return;
+  const chip = (t) => h('button', { class: 'topic-chip', type: 'button', onclick: () => changeTopic(t) }, t.es);
+  els.changeList.replaceChildren(...randomFreeTopics(8, [S.currentTopic, ...S.topicsSeen]).map(chip));
+  els.changeDialog.showModal();
+}
+
+/** seed = { es, en } para un tema concreto, o null para que Alex elija uno nuevo. */
+async function changeTopic(seed) {
+  if (els.changeDialog.open) els.changeDialog.close();
+  if (!S || S.busy) return;
+  if (recognizer.listening) applyTranscript(await recognizer.stop()); // lo dictado se queda en el cuadro
+  speakSeq++;
+  speaker.cancel();
+  if (S.topic.kind === 'roleplay') {
+    S.topic = newFreeChat(); // salir del roleplay pasa a charla libre
+    renderHeaderTopic();
+  }
+  S.history.push({ role: 'control', id: uid(), text: topicChangeMessage(seed) });
+  S.pendingTopicNote = h('div', { class: 'chat-note topic-note' }, seed ? `Cambio de tema: ${seed.es}` : 'Cambio de tema…');
+  els.chat.append(S.pendingTopicNote);
+  scrollChat();
+  requestTeacher();
+}
+
+/** Muestra un separador cuando cambia el tema de la conversación. */
+function noteTopic(label) {
+  if (!S) return;
+  const pending = S.pendingTopicNote;
+  S.pendingTopicNote = null;
+  const clean = String(label || '').trim();
+  if (!clean) {
+    pending?.remove();
+    return;
+  }
+  const changed = clean.toLowerCase() !== S.currentTopic.toLowerCase();
+  if (changed) {
+    const isFirst = !S.currentTopic;
+    S.currentTopic = clean;
+    if (!S.topicsSeen.some((t) => t.toLowerCase() === clean.toLowerCase())) S.topicsSeen.push(clean);
+    renderHeaderTopic();
+    if (pending) pending.textContent = `Nuevo tema: ${clean}`;
+    else if (!isFirst && S.topic.kind === 'free') {
+      els.chat.append(h('div', { class: 'chat-note topic-note' }, `Nuevo tema: ${clean}`));
+    }
+  } else {
+    pending?.remove();
+  }
+}
+
+function renderHeaderTopic() {
+  if (!S) return;
+  const base = S.topic.kind === 'roleplay' ? S.topic.title : 'Charla libre';
+  els.topic.textContent = S.currentTopic && S.topic.kind !== 'roleplay' ? `${base} · ${S.currentTopic}` : base;
 }
 
 function sendLearner(raw) {
@@ -303,7 +378,8 @@ function updateComposer() {
   els.mic.setAttribute('aria-pressed', String(listening));
   els.mic.disabled = busy && !listening;
   els.send.disabled = busy || (!listening && !els.draft.value.trim());
-  els.clear.disabled = !els.draft.value && !listening;
+  els.clear.hidden = !els.draft.value && !listening;
+  els.topicBtn.disabled = busy || !S;
   els.draft.readOnly = listening;
   els.draft.classList.toggle('listening', listening);
   els.draft.placeholder = support.stt ? 'Pulsa el micro y habla… o escribe aquí' : 'Escribe tu respuesta en inglés…';
@@ -358,9 +434,29 @@ function renderTeacher(entry) {
       ? h('div', { class: 'vocab' }, entry.new_vocab.map((v) =>
         h('button', { class: 'vocab-chip', type: 'button', title: 'Escuchar', onclick: () => sayText(v.term) },
           h('b', { lang: 'en' }, v.term), v.meaning ? ` · ${v.meaning}` : '')))
-      : null);
+      : null,
+    entry.suggestions?.length ? ideasBlock(entry.suggestions) : null);
   els.chat.append(node);
   scrollChat();
+}
+
+/** "💡 Ideas": formas de empezar la respuesta, ocultas hasta que el alumno las pide. */
+function ideasBlock(suggestions) {
+  const list = h('div', { class: 'ideas-list', hidden: true },
+    suggestions.map((s) => h('button', { class: 'idea', type: 'button', lang: 'en', title: 'Escuchar', onclick: () => sayText(s.replace(/…$/, '')) },
+      icon('speaker'), h('span', {}, s))));
+  const toggle = h('button', {
+    class: 'ideas-toggle',
+    type: 'button',
+    'aria-expanded': 'false',
+    onclick: () => {
+      list.hidden = !list.hidden;
+      toggle.setAttribute('aria-expanded', String(!list.hidden));
+      toggle.lastChild.textContent = list.hidden ? 'Ideas para responder' : 'Ocultar ideas';
+      if (!list.hidden) scrollChat();
+    },
+  }, h('span', { 'aria-hidden': 'true' }, '💡 '), h('span', {}, 'Ideas para responder'));
+  return h('div', { class: 'ideas' }, toggle, list);
 }
 
 function renderLearner(entry) {
@@ -430,11 +526,11 @@ function setStatus(kind, opts = {}) {
 function showError(err) {
   const kind = err?.kind || 'unknown';
   const last = S?.history[S.history.length - 1];
-  const canRetry = !['auth', 'model', 'region'].includes(kind) && last?.role !== 'teacher';
+  const canRetry = !['auth', 'billing', 'model', 'region'].includes(kind) && last?.role !== 'teacher';
   setStatus('error', {
     message: kind === 'aborted' ? 'Petición cancelada.' : err?.message || 'Algo ha fallado.',
     retry: canRetry,
-    settings: ['auth', 'model', 'region', 'quota_daily'].includes(kind),
+    settings: ['auth', 'billing', 'model', 'region', 'quota_daily'].includes(kind),
   });
   if (kind !== 'aborted') console.warn('[session]', err);
 }
@@ -556,9 +652,12 @@ function buildRecord(sess) {
     level: sess.settings.level,
     model: sess.client.model,
     topic: { id: sess.topic.id, title: sess.topic.title, kind: sess.topic.kind },
-    turns: sess.history.map((e) => (e.role === 'teacher'
-      ? { role: 'teacher', text: e.reply }
-      : { role: 'learner', text: e.text, correction: e.correction })),
+    topicsSeen: sess.topicsSeen,
+    turns: sess.history
+      .filter((e) => e.role !== 'control')
+      .map((e) => (e.role === 'teacher'
+        ? { role: 'teacher', text: e.reply, topic: e.topic }
+        : { role: 'learner', text: e.text, correction: e.correction })),
     vocab: sess.vocab,
     stats: {
       learnerTurns: learner.length,

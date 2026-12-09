@@ -20,7 +20,7 @@
  *     client.listModels()               → Promise<string[]>  (sirve también para validar la clave)
  *
  *   LLMError { kind, message, status, retryAfterMs, detail, retryable }
- *     kind: 'auth' | 'rate_limit' | 'quota_daily' | 'model' | 'region' | 'overloaded' | 'server'
+ *     kind: 'auth' | 'billing' | 'rate_limit' | 'quota_daily' | 'model' | 'region' | 'overloaded' | 'server'
  *         | 'network' | 'timeout' | 'bad_request' | 'blocked' | 'empty' | 'aborted' | 'unknown'
  *     Los mensajes están en español y se pueden mostrar tal cual al usuario.
  */
@@ -187,6 +187,12 @@ function geminiError(status, data, headers) {
   const reason = find('ErrorInfo')?.reason || '';
   const opts = { status, detail: msg };
 
+  if (status === 402) {
+    // Proyecto con facturación de prepago y saldo agotado: no tiene sentido reintentar.
+    return new LLMError('billing',
+      'Tu clave es de un proyecto de Google con facturación de prepago y el saldo está a 0 (error 402). ' +
+      'Crea una clave en un proyecto SIN facturación (capa gratuita) en Google AI Studio y pégala en Ajustes.', opts);
+  }
   if (status === 429) {
     const delay = find('RetryInfo')?.retryDelay || headers?.get?.('retry-after');
     const retryAfterMs = delay ? Math.ceil(parseFloat(delay) * 1000) || 0 : 0;

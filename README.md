@@ -1,6 +1,8 @@
 # English Coach
 
 Profesor personal de inglés conversacional: 10 minutos al día hablando con voz, con correcciones en pantalla.
+Por defecto es una **charla libre**: Alex va sacando temas variados y puedes cambiar de tema cuando quieras
+(diciéndolo o con el botón **Tema**); también hay situaciones concretas (entrevista, reunión, restaurante…).
 PWA 100 % frontend (HTML/CSS/JS sin dependencias ni compilación). Usa la API gratuita de Google Gemini.
 
 ## 1. Consigue tu clave gratuita de Gemini
@@ -19,6 +21,10 @@ Flash normales dan muy pocas al día en la capa gratuita. Si llegas al límite p
 reintenta sola; si agotas el diario, te lo dice y puedes cambiar de modelo en Ajustes.
 
 > En la capa gratuita Google puede usar lo que envías para mejorar sus productos: no compartas datos sensibles.
+
+**¿Error 402?** Tu clave pertenece a un proyecto con facturación de prepago y el saldo está a 0. Crea la clave en
+un proyecto **sin facturación** (capa gratuita): en AI Studio → *Create API key* → *Create API key in new project*.
+"Guardar y comprobar" en Ajustes hace una respuesta de prueba y te avisa si pasa esto.
 
 ## 2. Ejecutar en local
 

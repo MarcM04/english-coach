@@ -33,7 +33,11 @@ export function showDone(record) {
     h('div', { class: 'done-hero' },
       h('div', { class: 'done-badge', 'aria-hidden': 'true' }, '✓'),
       h('h1', {}, '¡Sesión completada!'),
-      h('p', { class: 'muted' }, `${record.topic.title} · Nivel ${record.level}`)),
+      h('p', { class: 'muted' }, `${record.topic.title} · Nivel ${record.level}`),
+      record.topicsSeen?.length
+        ? h('div', { class: 'topics-seen', 'aria-label': 'Temas de los que habéis hablado' },
+          record.topicsSeen.map((t) => h('span', { class: 'chip chip-muted' }, t)))
+        : null),
     h('div', { class: 'stats' },
       stat(formatClock(record.durationSec), 'duración'),
       stat(String(stats.learnerTurns), 'intervenciones'),
