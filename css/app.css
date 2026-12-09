@@ -478,6 +478,7 @@ svg { display: block; }
 .mic:disabled { opacity: 0.45; box-shadow: none; cursor: default; }
 .mic.unsupported { opacity: 0.45; box-shadow: none; }
 .mic.rec { background: var(--major); animation: pulse 1.4s infinite; }
+.mic.rec.warming { opacity: 0.6; animation: none; }
 @keyframes pulse {
   0% { box-shadow: 0 0 0 0 rgba(255, 107, 107, 0.55); }
   70% { box-shadow: 0 0 0 22px rgba(255, 107, 107, 0); }

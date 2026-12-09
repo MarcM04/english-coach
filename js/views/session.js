@@ -6,7 +6,7 @@ import { $, h, icon, ICONS, toast, vibrate, formatClock } from '../ui.js';
 import * as store from '../storage.js';
 import { createClient } from '../llm.js';
 import { askTeacher, speechRate, topicChangeMessage } from '../teacher.js';
-import { Recognizer, speaker, support, platform, micPermissionState } from '../speech.js';
+import { Recognizer, speaker, support, platform, micPermissionState, micDelay } from '../speech.js';
 import { newFreeChat, randomFreeTopics } from '../topics.js';
 import { correctionCard } from './correction.js';
 
@@ -28,7 +28,7 @@ const recognizer = new Recognizer({
   },
   onState(state) {
     updateComposer();
-    if (state === 'listening') setStatus('listening');
+    if (state === 'listening' || state === 'ready' || state === 'recovering') setStatus('listening', { state });
     else if (S && !S.busy) setStatus(speaker.speaking ? 'speaking' : 'ready');
   },
   onError(code, message) {
@@ -323,7 +323,8 @@ async function onMic() {
   if (S.busy) return;
   speakSeq++;
   speaker.cancel(); // pulsar el micro interrumpe al profesor
-  recognizer.start(els.draft.value);
+  // Si la voz acaba de sonar, espera un instante: en Android el micro se abriría "sordo".
+  recognizer.start(els.draft.value, { delay: micDelay() });
   updateComposer();
 }
 
@@ -372,6 +373,7 @@ function updateComposer() {
   const listening = recognizer.listening;
   const busy = Boolean(S?.busy);
   els.mic.classList.toggle('rec', listening);
+  els.mic.classList.toggle('warming', listening && !recognizer.ready);
   els.mic.classList.toggle('unsupported', !support.stt);
   els.mic.innerHTML = listening ? ICONS.stop : ICONS.mic;
   els.mic.setAttribute('aria-label', listening ? 'Terminar de hablar' : 'Hablar');
@@ -502,7 +504,14 @@ function setStatus(kind, opts = {}) {
         h('button', { class: 'btn btn-ghost btn-xs', type: 'button', onclick: () => { speakSeq++; speaker.cancel(); setStatus('ready'); } }, 'Silenciar'));
       break;
     case 'listening':
-      parts.push(h('span', { class: 'rec-dot', 'aria-hidden': 'true' }), h('span', {}, 'Escuchando… ■ para revisar · ➤ para enviar'));
+      if (opts.state === 'ready' || (opts.state === undefined && recognizer.ready)) {
+        parts.push(h('span', { class: 'rec-dot', 'aria-hidden': 'true' }), h('span', {}, 'Te escucho: habla ahora · ■ para revisar · ➤ para enviar'));
+      } else {
+        parts.push(h('span', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
+          h('span', {}, opts.state === 'recovering'
+            ? 'No me llegaba tu voz: reabriendo el micro… repite la frase'
+            : 'Abriendo el micro… espera un segundo'));
+      }
       break;
     case 'ready':
       parts.push(h('span', {}, support.stt ? 'Tu turno: pulsa el micro y habla' : 'Tu turno: escribe tu respuesta'));

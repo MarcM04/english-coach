@@ -4,7 +4,7 @@
  * Al publicar cambios, sube VERSION para limpiar la caché antigua.
  */
 
-const VERSION = 'ec-v1.1.0';
+const VERSION = 'ec-v1.1.1';
 const SHELL = [
   './',
   'index.html',
